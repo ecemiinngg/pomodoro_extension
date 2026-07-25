@@ -393,6 +393,44 @@ async function resetPomodoro() {
   await broadcastFocus();
 }
 
+// Enjekte edilemeyen sayfa mı? (chrome://, web store, PDF görüntüleyici vb.)
+function isRestrictedUrl(url) {
+  return (
+    !url ||
+    /^(chrome|edge|about|chrome-extension|devtools|view-source):/i.test(url) ||
+    url.startsWith("https://chrome.google.com/webstore") ||
+    url.startsWith("https://chromewebstore.google.com")
+  );
+}
+
+/**
+ * Content script'i şu anda AÇIK olan tüm sekmelere enjekte et.
+ * (Manifest content_scripts yalnızca kurulumdan sonra yüklenen sayfalara
+ * girer; bu fonksiyon zaten açık sekmeleri de kapsar.)
+ */
+async function injectIntoOpenTabs() {
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (!tab.id || isRestrictedUrl(tab.url)) continue;
+      try {
+        await chrome.scripting.insertCSS({
+          target: { tabId: tab.id, allFrames: false },
+          files: ["content/content.css"],
+        });
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id, allFrames: false },
+          files: ["content/content.js"],
+        });
+      } catch (e) {
+        // bazı sekmeler (kısıtlı/askıya alınmış) enjeksiyona izin vermez -> atla
+      }
+    }
+  } catch (e) {
+    /* yoksay */
+  }
+}
+
 // ------------------------- Olay Dinleyiciler ------------------
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -405,6 +443,8 @@ chrome.runtime.onInstalled.addListener(async () => {
     await setState(structuredClone(DEFAULT_STATE));
   }
   await refreshReminderAlarms();
+  // Kurulum/güncelleme anında zaten açık olan tüm sekmelere enjekte et
+  await injectIntoOpenTabs();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
@@ -419,6 +459,7 @@ chrome.runtime.onStartup.addListener(async () => {
   }
   await setupWaterAlarm();
   await setupStandupAlarm();
+  await injectIntoOpenTabs();
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
