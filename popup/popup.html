@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FocusBuddy</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <!-- Dekoratif arka plan blob'ları -->
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+
+    <div class="app">
+      <!-- Başlık -->
+      <header class="header">
+        <svg class="logo" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <!-- cartoon saat: siyah-beyaz (currentColor = --line) -->
+          <circle class="face" cx="24" cy="26" r="17" stroke-width="3" />
+          <line x1="16" y1="8" x2="20" y2="13" stroke-width="3" stroke-linecap="round" />
+          <line x1="32" y1="8" x2="28" y2="13" stroke-width="3" stroke-linecap="round" />
+          <line x1="24" y1="26" x2="24" y2="16" stroke-width="3" stroke-linecap="round" />
+          <line x1="24" y1="26" x2="31" y2="29" stroke-width="3" stroke-linecap="round" />
+          <circle class="dot" cx="24" cy="26" r="2.4" />
+        </svg>
+        <div class="title-wrap">
+          <h1>gwwm</h1>
+          <p class="tagline">get work, work mode</p>
+        </div>
+        <button id="themeBtn" class="theme-btn" title="Switch theme">🌗</button>
+      </header>
+
+      <!-- Mod göstergesi / toggle -->
+      <section class="mode-row">
+        <span class="mode-label" id="modeLabel">Chill Mode</span>
+        <label class="switch" title="Toggle Pomodoro mode">
+          <input type="checkbox" id="modeToggle" />
+          <span class="slider"></span>
+        </label>
+      </section>
+
+      <!-- Pomodoro paneli -->
+      <section class="pomodoro phase-work" id="pomodoroPanel">
+        <div class="phase-badge" id="phaseBadge">Focus</div>
+
+        <!-- Dairesel saat timer -->
+        <div class="clock">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="52" />
+            <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52" />
+          </svg>
+          <div class="clock-center">
+            <div class="phase-emoji" id="phaseEmoji">✎︎</div>
+            <div class="timer" id="timer">25:00</div>
+          </div>
+        </div>
+
+        <div class="cycle" id="cycle">0 sessions done</div>
+
+        <div class="controls">
+          <button id="btnPauseResume" class="btn btn-primary">⏸ Pause</button>
+          <button id="btnReset" class="btn btn-ghost">↺ Reset</button>
+        </div>
+        <div class="today" id="todayStat">0 done · 0m</div>
+      </section>
+
+      <!-- Chill mod bilgi kutusu -->
+      <section class="normal-info" id="normalInfo">
+        <p><span class="ico">↑</span> Stand-up nudge every <b id="infoStandup">45</b> min.</p>
+        <p><span class="ico">~</span> Hydration ping every <b id="infoWater">60</b> min.</p>
+        <button id="btnStartPomodoro" class="btn btn-primary full big">
+          ▶ Start Focus
+        </button>
+      </section>
+
+      <!-- Haftalık istatistik -->
+      <details class="stats-card" id="statsCard" open>
+        <summary>📅︎ This Week</summary>
+        <div class="stats-summary">
+          <div class="stat stat-a">
+            <span id="weekCount">0</span>
+            <small>sessions</small>
+          </div>
+          <div class="stat stat-b">
+            <span id="weekTime">0m</span>
+            <small>focus time</small>
+          </div>
+        </div>
+        <div class="chart" id="weekChart"></div>
+      </details>
+
+      <!-- Ayarlar -->
+      <details class="settings">
+        <summary>⚙︎ Settings</summary>
+        <div class="settings-grid">
+          <label>
+            Focus length (min)
+            <input type="number" id="workMin" min="1" max="120" />
+          </label>
+          <label>
+            Short break (min)
+            <input type="number" id="breakMin" min="1" max="60" />
+          </label>
+          <label>
+            Long break (min)
+            <input type="number" id="longBreakMin" min="1" max="90" />
+          </label>
+          <label>
+            Long break every (pomodoros)
+            <input type="number" id="longBreakEvery" min="2" max="12" />
+          </label>
+          <label>
+            Stand-up every (min)
+            <input type="number" id="standupMin" min="1" max="240" />
+          </label>
+          <label>
+            Water every (min)
+            <input type="number" id="waterMin" min="1" max="240" />
+          </label>
+        </div>
+
+        <div class="check-row">
+          <label class="check">
+            <input type="checkbox" id="autoStart" />
+            Auto-start next phase
+          </label>
+          <label class="check">
+            <input type="checkbox" id="soundEnabled" />
+            Sound effects
+          </label>
+          <label class="check">
+            <input type="checkbox" id="dndFullscreen" />
+            Do not disturb in fullscreen
+          </label>
+        </div>
+
+        <label class="range-label">
+          Volume: <span id="volumeVal">50%</span>
+          <input type="range" id="volume" min="0" max="100" step="5" />
+        </label>
+
+        <label class="block-label">
+          Blocked sites in Focus Mode
+          <small>These sites get covered during focus sessions (one domain per line, e.g. twitter.com)</small>
+          <textarea id="blocklist" rows="3" placeholder="youtube.com&#10;twitter.com&#10;instagram.com"></textarea>
+        </label>
+
+        <button id="btnSaveSettings" class="btn btn-primary full">Save</button>
+        <p class="saved-msg" id="savedMsg">Saved! ✓</p>
+
+        <div class="test-row">
+          <button id="btnTestStandup" class="btn btn-ghost sm">Test Stand-up</button>
+          <button id="btnTestWater" class="btn btn-ghost sm">Test Water</button>
+        </div>
+      </details>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

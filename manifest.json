@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "gwwm",
+  "version": "1.0.0",
+  "description": "Focus timer + stand-up and hydration reminders, with black & white cartoon characters and weekly stats.",
+
+  "permissions": [
+    "alarms",
+    "notifications",
+    "storage",
+    "tabs",
+    "offscreen"
+  ],
+
+  "background": {
+    "service_worker": "background/background.js"
+  },
+
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "gwwm",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "32": "assets/icon32.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+
+  "commands": {
+    "toggle-start-pause": {
+      "suggested_key": { "default": "Ctrl+Shift+U", "mac": "Command+Shift+U" },
+      "description": "Start / pause focus timer"
+    },
+    "reset-pomodoro": {
+      "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" },
+      "description": "Reset focus timer"
+    }
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/content.js"],
+      "css": ["content/content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
