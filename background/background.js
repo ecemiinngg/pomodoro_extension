@@ -30,7 +30,6 @@ const DEFAULT_SETTINGS = {
   longBreakEvery: 4, // kaç pomodoroda bir uzun mola
   standupMin: 45, // "ayağa kalk" sıklığı (normal mod)
   waterMin: 60, // "su iç" sıklığı (her mod)
-  autoStart: true, // faz bitince sonraki fazı otomatik başlat
   soundEnabled: true, // ses efekti
   volume: 0.5, // ses seviyesi (0-1)
   blocklist: [], // odak modunda engellenecek alan adları (["twitter.com", ...])
@@ -49,6 +48,7 @@ const DEFAULT_STATE = {
     remainingMs: 0, // duraklatıldığında/beklerken kalan süre
     cycleCount: 0, // tamamlanan çalışma fazı sayısı (bu oturum)
     awaitingStart: false, // otomatik döngü kapalıyken sonraki fazı bekliyor mu
+    awaitingChoice: null, // null | "break" (kısa/uzun seç) | "continue" (devam et?)
   },
   stats: {
     // Gün bazında geçmiş: { "YYYY-M-D": { count, focusMin } }
@@ -94,7 +94,7 @@ function pruneHistory(history) {
   }
 }
 
-// Sistem bildirimi. id, tür önekidir ("standup" | "water" | "breakStart" ...).
+// Sistem bildirimi. id, tür önekidir ("standup" | "water" | "chooseBreak" | "chooseContinue").
 // buttons: [{title}] -> bildirime tıklanabilir aksiyon butonu ekler.
 function sendNotification(type, title, message, buttons) {
   const opts = {
@@ -283,6 +283,7 @@ async function startPomodoro() {
   state.mode = "pomodoro";
   state.pomodoro.running = true;
   state.pomodoro.cycleCount = 0;
+  state.pomodoro.awaitingChoice = null;
   await beginPhase(state, "work", s.workMin, true);
   await setState(state);
   // Pomodoro aktifken standup kapalı, su devam eder
@@ -298,7 +299,7 @@ async function handlePomodoroTransition() {
   if (!state.pomodoro.running || state.pomodoro.paused) return;
 
   if (state.pomodoro.phase === "work") {
-    // Çalışma bitti -> sayaç + günlük istatistik (geçmişe işle)
+    // Çalışma bitti -> sayaç + çalışılan süreyi kaydet (geçmişe işle)
     state.pomodoro.cycleCount += 1;
     if (!state.stats) state.stats = { history: {} };
     if (!state.stats.history) state.stats.history = {};
@@ -308,48 +309,73 @@ async function handlePomodoroTransition() {
     state.stats.history[key].focusMin += s.workMin; // tamamlanan seansın odak dakikası
     pruneHistory(state.stats.history);
 
-    // Uzun mola zamanı mı?
-    const isLong = state.pomodoro.cycleCount % s.longBreakEvery === 0;
-    const phase = isLong ? "longBreak" : "break";
-    const dur = isLong ? s.longBreakMin : s.breakMin;
+    // Otomatik geçme YOK -> kullanıcıya "kısa mı uzun mu mola?" sor
+    state.pomodoro.awaitingChoice = "break";
+    state.pomodoro.paused = true;
+    state.pomodoro.endTime = 0;
+    await chrome.alarms.clear(ALARM_POMODORO);
 
-    await beginPhase(state, phase, dur, s.autoStart);
-
-    // KRİTİK: istatistik + faz durumunu yan etkilerden ÖNCE kaydet.
-    // (MV3 service worker yan etki await'lerinden önce uyutulsa bile veri kaybolmaz.)
+    // KRİTİK: istatistik + durum yan etkilerden ÖNCE kaydedilir
     await setState(state);
 
-    // Kutlama + mola başlangıcı yan etkileri (kayıptan sonra sorun değil)
     triggerConfetti();
-    fireStandup(); // mola başında "ayağa kalk"
-    playSound(isLong ? "longBreak" : "break");
+    playSound("break");
     sendNotification(
-      "breakStart",
-      isLong ? "Long Break!" : "Break Time!",
-      `${state.pomodoro.cycleCount} session${state.pomodoro.cycleCount === 1 ? "" : "s"} done! Enjoy your ${dur}-min ${isLong ? "long " : ""}break.`,
-      [{ title: "Skip break" }]
+      "chooseBreak",
+      "Focus done! 🎉",
+      `${state.pomodoro.cycleCount} session${state.pomodoro.cycleCount === 1 ? "" : "s"} done. Pick your break:`,
+      [{ title: "Short break" }, { title: "Long break" }]
     );
   } else {
-    // Mola bitti -> çalışma fazı (standup TETİKLENMEZ)
-    await beginPhase(state, "work", s.workMin, s.autoStart);
+    // Mola bitti -> "devam edelim mi?" sor
+    state.pomodoro.awaitingChoice = "continue";
+    state.pomodoro.paused = true;
+    state.pomodoro.endTime = 0;
+    await chrome.alarms.clear(ALARM_POMODORO);
     await setState(state);
+
     playSound("work");
-    sendNotification("workStart", "Focus Time!", "Break's over — let's lock in!");
+    sendNotification(
+      "chooseContinue",
+      "Break over!",
+      "Ready for another focus session?",
+      [{ title: "Continue" }, { title: "Finish" }]
+    );
   }
 
   await broadcastFocus();
 }
 
-// Molayı atla: mola fazındayken çalışma fazına geç
-async function skipBreak() {
+// Kullanıcı mola türünü seçti (kısa/uzun) -> molayı başlat
+async function chooseBreak(kind) {
   const s = await getSettings();
   const state = await getState();
-  if (!state.pomodoro.running) return;
-  if (state.pomodoro.phase === "work") return; // zaten çalışmada
-  playSound("work");
-  await beginPhase(state, "work", s.workMin, true); // atlayınca hemen başlat
+  if (!state.pomodoro.running || state.pomodoro.awaitingChoice !== "break") return;
+  const isLong = kind === "long";
+  state.pomodoro.awaitingChoice = null;
+  await beginPhase(state, isLong ? "longBreak" : "break", isLong ? s.longBreakMin : s.breakMin, true);
   await setState(state);
+  // Mola başladı -> "ayağa kalk" + ses + karakter
+  fireStandup();
+  playSound(isLong ? "longBreak" : "break");
   await broadcastFocus();
+}
+
+// Kullanıcı devam kararını verdi -> yeni çalışma fazı veya bitir
+async function chooseContinue(cont) {
+  const s = await getSettings();
+  const state = await getState();
+  if (!state.pomodoro.running || state.pomodoro.awaitingChoice !== "continue") return;
+  if (cont) {
+    state.pomodoro.awaitingChoice = null;
+    await beginPhase(state, "work", s.workMin, true);
+    await setState(state);
+    playSound("work");
+    await broadcastFocus();
+  } else {
+    // Bitir -> normal moda dön (istatistik korunur)
+    await resetPomodoro();
+  }
 }
 
 // Hatırlatmayı ertele: N dk sonra tekrar tetikle
@@ -360,6 +386,7 @@ function snooze(type, minutes = 5) {
 async function pausePomodoro() {
   const state = await getState();
   if (!state.pomodoro.running || state.pomodoro.paused) return;
+  if (state.pomodoro.awaitingChoice) return; // seçim beklerken duraklatma yok
   state.pomodoro.remainingMs = Math.max(0, state.pomodoro.endTime - Date.now());
   state.pomodoro.paused = true;
   state.pomodoro.awaitingStart = false;
@@ -371,6 +398,8 @@ async function pausePomodoro() {
 async function resumePomodoro() {
   const state = await getState();
   if (!state.pomodoro.running || !state.pomodoro.paused) return;
+  if (state.pomodoro.awaitingChoice) return; // seçim beklerken devam yok
+
   state.pomodoro.endTime = Date.now() + state.pomodoro.remainingMs;
   state.pomodoro.paused = false;
   state.pomodoro.awaitingStart = false;
@@ -505,7 +534,10 @@ chrome.notifications.onButtonClicked.addListener(async (notifId, btnIndex) => {
   chrome.notifications.clear(notifId);
   if (type === "standup") snooze("standup");
   else if (type === "water") snooze("water");
-  else if (type === "breakStart") await skipBreak();
+  // Mola seçimi: 0 = kısa, 1 = uzun
+  else if (type === "chooseBreak") await chooseBreak(btnIndex === 1 ? "long" : "short");
+  // Devam kararı: 0 = devam, 1 = bitir
+  else if (type === "chooseContinue") await chooseContinue(btnIndex === 0);
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -545,6 +577,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       case "resetPomodoro":
         await resetPomodoro();
+        sendResponse({ ok: true });
+        break;
+      case "chooseBreak":
+        await chooseBreak(msg.kind);
+        sendResponse({ ok: true });
+        break;
+      case "chooseContinue":
+        await chooseContinue(!!msg.cont);
         sendResponse({ ok: true });
         break;
       case "saveSettings": {

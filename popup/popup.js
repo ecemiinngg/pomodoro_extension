@@ -23,6 +23,10 @@ const el = {
   weekChart: document.getElementById("weekChart"),
   btnPauseResume: document.getElementById("btnPauseResume"),
   btnReset: document.getElementById("btnReset"),
+  controls: document.getElementById("controls"),
+  choiceBox: document.getElementById("choiceBox"),
+  choiceA: document.getElementById("choiceA"),
+  choiceB: document.getElementById("choiceB"),
   btnStartPomodoro: document.getElementById("btnStartPomodoro"),
   infoStandup: document.getElementById("infoStandup"),
   infoWater: document.getElementById("infoWater"),
@@ -34,7 +38,6 @@ const el = {
   longBreakEvery: document.getElementById("longBreakEvery"),
   standupMin: document.getElementById("standupMin"),
   waterMin: document.getElementById("waterMin"),
-  autoStart: document.getElementById("autoStart"),
   soundEnabled: document.getElementById("soundEnabled"),
   dndFullscreen: document.getElementById("dndFullscreen"),
   volume: document.getElementById("volume"),
@@ -131,27 +134,49 @@ function render() {
   el.infoWater.textContent = currentSettings.waterMin;
 
   if (isPomo) {
-    const phaseText =
-      pomodoro.phase === "work"
-        ? "Focus"
-        : pomodoro.phase === "longBreak"
-        ? "Long Break"
-        : "Break";
-    el.phaseBadge.textContent = phaseText;
-    el.phaseEmoji.textContent = PHASE_EMOJI[pomodoro.phase] || "🍅";
+    const choice = pomodoro.awaitingChoice;
+    const c = pomodoro.cycleCount;
+    el.cycle.textContent = `${c} ${c === 1 ? "session" : "sessions"} done`;
     // Faza göre canlı renk sınıfı
     el.pomodoroPanel.classList.remove("phase-work", "phase-break", "phase-longBreak");
     el.pomodoroPanel.classList.add("phase-" + pomodoro.phase);
 
-    const c = pomodoro.cycleCount;
-    el.cycle.textContent = `${c} ${c === 1 ? "session" : "sessions"} done`;
-    // Otomatik döngü kapalıyken sonraki fazı bekliyorsa "Start"
-    el.btnPauseResume.textContent = pomodoro.awaitingStart
-      ? "▶ Start"
-      : pomodoro.paused
-      ? "▶ Resume"
-      : "⏸ Pause";
-    updateTimerDisplay();
+    if (choice) {
+      // Faz sonu seçim ekranı
+      el.controls.classList.add("hidden");
+      el.choiceBox.classList.remove("hidden");
+      el.phaseEmoji.textContent = "✔︎";
+      el.timer.textContent = "00:00";
+      el.ringFg.style.strokeDasharray = RING_CIRC;
+      el.ringFg.style.strokeDashoffset = RING_CIRC; // boş halka
+      if (choice === "break") {
+        el.phaseBadge.textContent = "Focus done!";
+        el.choiceA.textContent = "Short Break";
+        el.choiceB.textContent = "Long Break";
+      } else {
+        el.phaseBadge.textContent = "Break over!";
+        el.choiceA.textContent = "▶ Continue";
+        el.choiceB.textContent = "Finish";
+      }
+    } else {
+      // Normal geri sayım
+      el.controls.classList.remove("hidden");
+      el.choiceBox.classList.add("hidden");
+      const phaseText =
+        pomodoro.phase === "work"
+          ? "Focus"
+          : pomodoro.phase === "longBreak"
+          ? "Long Break"
+          : "Break";
+      el.phaseBadge.textContent = phaseText;
+      el.phaseEmoji.textContent = PHASE_EMOJI[pomodoro.phase] || "✎︎";
+      el.btnPauseResume.textContent = pomodoro.awaitingStart
+        ? "▶ Start"
+        : pomodoro.paused
+        ? "▶ Resume"
+        : "⏸ Pause";
+      updateTimerDisplay();
+    }
   }
 
   // Günlük istatistik: bugünkü adet + odak süresi
@@ -248,7 +273,6 @@ function fillSettingsInputs() {
   el.longBreakEvery.value = currentSettings.longBreakEvery;
   el.standupMin.value = currentSettings.standupMin;
   el.waterMin.value = currentSettings.waterMin;
-  el.autoStart.checked = currentSettings.autoStart;
   el.soundEnabled.checked = currentSettings.soundEnabled;
   el.dndFullscreen.checked = currentSettings.dndFullscreen !== false;
   const vol = Math.round((currentSettings.volume ?? 0.5) * 100);
@@ -292,6 +316,20 @@ el.btnReset.addEventListener("click", async () => {
   await refresh();
 });
 
+// Faz sonu seçimleri
+el.choiceA.addEventListener("click", async () => {
+  const c = currentState && currentState.pomodoro.awaitingChoice;
+  if (c === "break") await send("chooseBreak", { kind: "short" });
+  else if (c === "continue") await send("chooseContinue", { cont: true });
+  await refresh();
+});
+el.choiceB.addEventListener("click", async () => {
+  const c = currentState && currentState.pomodoro.awaitingChoice;
+  if (c === "break") await send("chooseBreak", { kind: "long" });
+  else if (c === "continue") await send("chooseContinue", { cont: false });
+  await refresh();
+});
+
 // Ayarları kaydet
 el.btnSaveSettings.addEventListener("click", async () => {
   const settings = {
@@ -301,7 +339,6 @@ el.btnSaveSettings.addEventListener("click", async () => {
     longBreakEvery: clampInt(el.longBreakEvery.value, 2, 12, 4),
     standupMin: clampInt(el.standupMin.value, 1, 240, 45),
     waterMin: clampInt(el.waterMin.value, 1, 240, 60),
-    autoStart: el.autoStart.checked,
     soundEnabled: el.soundEnabled.checked,
     dndFullscreen: el.dndFullscreen.checked,
     volume: clampInt(el.volume.value, 0, 100, 50) / 100,

@@ -57,10 +57,17 @@
 
         <div class="cycle" id="cycle">0 sessions done</div>
 
-        <div class="controls">
+        <div class="controls" id="controls">
           <button id="btnPauseResume" class="btn btn-primary">⏸ Pause</button>
           <button id="btnReset" class="btn btn-ghost">↺ Reset</button>
         </div>
+
+        <!-- Faz sonu seçim butonları (Short/Long break veya Continue/Finish) -->
+        <div class="choice hidden" id="choiceBox">
+          <button id="choiceA" class="btn btn-primary"></button>
+          <button id="choiceB" class="btn btn-ghost"></button>
+        </div>
+
         <div class="today" id="todayStat">0 done · 0m</div>
       </section>
 
@@ -139,10 +146,6 @@
         </div>
 
         <div class="check-row">
-          <label class="check">
-            <input type="checkbox" id="autoStart" />
-            Auto-start next phase
-          </label>
           <label class="check">
             <input type="checkbox" id="soundEnabled" />
             Sound effects

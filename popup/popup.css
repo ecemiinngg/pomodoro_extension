@@ -317,10 +317,14 @@ body {
   margin-top: 4px;
   margin-bottom: 16px;
 }
-.controls {
+.controls,
+.choice {
   display: flex;
   gap: 8px;
   justify-content: center;
+}
+.choice .btn {
+  flex: 1;
 }
 .today {
   margin-top: 14px;
