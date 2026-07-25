@@ -429,6 +429,19 @@ body {
   padding: 12px 0;
   list-style: none;
   color: var(--ink);
+  /* Ortalanmış başlık: ikon + metin, eşit aralık */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+/* Başlık ikonları: aynı boyut, dikey ortalı */
+.sicon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: var(--ink);
+  display: block;
 }
 .settings summary::-webkit-details-marker,
 .stats-card summary::-webkit-details-marker {
